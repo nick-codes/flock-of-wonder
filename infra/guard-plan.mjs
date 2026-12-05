@@ -1,14 +1,15 @@
 import {readFileSync} from 'node:fs';
 export function guard(events){
- const summary=events.find(e=>e.summaryEvent)?.summaryEvent;
+ const summary=events.findLast(e=>e.summaryEvent)?.summaryEvent;
  if(!summary)throw Error('No completed Pulumi preview summary');
- const allowed=new Set(['same','create','update','read']);
+ const allowed=new Set(['same','create','update','read','refresh']);
  for(const [op,count] of Object.entries(summary.resourceChanges??{})){
    if(count>0&&!allowed.has(op))throw Error('Refusing unexpected Pulumi operation: '+op+' ('+count+')');
  }
  for(const e of events){
-   const m=e.resourcePreEvent?.metadata;
-   if(m&&!allowed.has(m.op))throw Error('Refusing '+m.op+' on '+m.urn);
+   for(const m of [e.resourcePreEvent?.metadata,e.resOutputsEvent?.metadata]){
+     if(m&&!allowed.has(m.op))throw Error('Refusing '+m.op+' on '+m.urn);
+   }
  }
  return summary.resourceChanges;
 }
