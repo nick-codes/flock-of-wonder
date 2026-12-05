@@ -10,21 +10,13 @@ The source repository is canonical; generated static artifacts live on a separat
 4. Create two narrowly scoped fine-grained GitHub credentials or equivalent GitHub App tokens with write access to Contents of only the appropriate publishing repository. If using PATs, choose expiration/rotation and organization approval as required. Store each as environment secret **PAGES_PUBLISH_TOKEN** in the corresponding environment of the source repository. Staging token targets flock-of-wonder only; production token targets flock-of-wonder-production only. Do not post tokens in issues or chat. A PAT/authorized App identity is used because a push by the default workflow GITHUB_TOKEN does not trigger a branch-based Pages build. Confirm the identity has permissions needed by Pages. Never use an organization-wide token if scoped access suffices.
 5. Verify GitHub Pages eligibility, Actions access, repository rules and environment review availability. A run cannot publish until the destination branch and token exist. When staging Pages, DNS and the staging credential are configured, create the source repository Actions variable **STAGING_PAGES_READY** with value **true** (Settings → Secrets and variables → Actions → Variables). Until this flag is set, main builds and tests without attempting staging deployment. Once set, manually run Website CI and deployment on main or push an approved change to main. Production tags are not silently skipped: they require the production environment and publishing credential.
 
-## Domains (#16)
+## Infrastructure and domains (#9, #16, #21–24)
 
-Use GitHub's domain verification process for the organization before custom-domain assignment; add the requested TXT records in the appropriate Cloudflare zone and leave verification records in place. Follow current GitHub Pages custom-domain instructions; the expected DNS-only configuration is:
+Cloudflare DNS and redirects are managed through the separate [Pulumi infrastructure workflow](../infra/README.md). Do not manually create or replace managed records. The owner selects a dedicated GCP project, runs the reviewed bootstrap, configures scoped Cloudflare tokens and zone identifiers, and approves adoption of existing records. Pulumi provisions GCS state buckets, KMS and keyless GitHub WIF; no Pulumi Cloud account is needed.
 
-| Host | Proposed DNS / behavior |
-| --- | --- |
-| flockofwonder.nick.codes | CNAME to nick-codes.github.io; staging Pages custom domain |
-| flockofwonder.org | GitHub Pages apex A records 185.199.108.153–156 (one record per address; confirm current GitHub guidance) |
-| www.flockofwonder.org | CNAME to nick-codes.github.io; canonical redirect to apex (verify Pages behavior) |
-| flockofwonder.com, www.flockofwonder.com | Cloudflare-proxied redirect-only records and a permanent redirect rule to https://flockofwonder.org |
-| staging.flockofwonder.org | Optional Cloudflare-proxied redirect-only record and permanent redirect to https://flockofwonder.nick.codes |
+GitHub Pages custom domain settings and domain ownership verification remain owner actions. Preserve existing verification TXT and mail records. Use DNS-only Pages records and enable HTTPS after certificate issuance. Production DNS apply is separately authorized by #18; application release tags never modify DNS. The optional staging alias in the .org zone is owned solely by the production infrastructure stack if enabled.
 
-Start GitHub Pages host records DNS-only to allow verification and certificate issuance. Set the staging custom domain to flockofwonder.nick.codes and, only after authorization for public cutover, set production custom domain to flockofwonder.org. Enable Enforce HTTPS once certificates are available. The workflow writes the matching CNAME in each artifact.
-
-For redirect-only hosts use Cloudflare redirect rules matching the exact source hostnames, with a dynamic target such as concat("https://flockofwonder.org", http.request.uri.path), status 301, preserve query string enabled. For the optional staging alias use its own staging target. Ensure redirect-only DNS records are proxied and Cloudflare certificates are active; do not proxy unrelated DNS or change mail records. Validate HTTP and HTTPS, paths and query strings, no redirect loops, and canonical domain. Never cut over production until #18.
+See the infrastructure runbook for setup, inventory/import, preview, apply, and recovery. Do not set automatic staging infrastructure readiness until the first manual preview/apply succeeds.
 
 ## Release
 

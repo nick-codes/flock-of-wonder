@@ -161,7 +161,7 @@ Adopt the existing architecture from [nick-codes.github.io](https://github.com/n
 | Dependencies | npm, committed lockfile, supported pinned Node LTS |
 | Hosting | GitHub Pages, separate staging/production publishing destinations |
 | CI/CD | GitHub Actions |
-| Domains | Cloudflare DNS, redirects and TLS configuration as appropriate |
+| Domains | Cloudflare DNS and redirects managed by Pulumi; GitHub Pages TLS configuration |
 
 Use compatible patched versions within the selected stack; document any deviation. Reuse patterns rather than copying personal branding, personal content, or credentials. Maintain README, AGENTS.md, CLAUDE.md, architecture decisions and deployment documentation. Prefer static rendering or build-time prerendering of meaningful page content for discoverability; simply copying an SPA shell to each route is insufficient for non-JavaScript readers and crawlers. Sanitize rendered Markdown or restrict it to reviewed trusted content with an explicit raw-HTML policy.
 
@@ -190,6 +190,12 @@ No paid hosting subscription or new running service is planned. Confirm Pages us
 | staging.flockofwonder.org | Proposed optional redirect to primary staging; owner to confirm |
 
 Use Cloudflare for registered domains, DNS and redirect rules. Preserve request paths and query strings on redirects, avoid loops and unnecessary hops, and ensure HTTPS works before switching traffic. Verify custom domain ownership, Pages CNAME configuration and certificate provisioning before DNS cutover. Do not change unrelated DNS or mail records. Staging should be marked noindex and excluded from production sitemaps. Noindex is not confidentiality; all deployed content must be safe for public access.
+
+### 8.3.1 Infrastructure as code (approved change)
+
+Use two TypeScript Pulumi projects under infra/: an administrator-owned bootstrap and separate Cloudflare DNS stacks. The bootstrap provisions GCS DIY state, versioning and public-access prevention, separate staging and production state buckets and KMS keys, and repository/ref/environment-restricted GitHub Workload Identity Federation identities. Bootstrap begins with a local backend and migrates to an administrator-only GCS bucket; retain a verified recovery copy. No Pulumi Cloud or long-lived GCP service-account keys. Use a dedicated owner-selected GCP project.
+
+A separate infrastructure workflow validates PRs without credentials, supports explicit stack initialization, read-only preview, approved adoption of matching existing resources and protected apply. Main changes may apply staging only after bootstrap readiness; production changes require manual authorization independent of release tags. Never replace unrelated DNS or shared rulesets. The production stack exclusively owns any optional .org staging redirect. Owner supplies scoped Cloudflare tokens and zone IDs. See [infrastructure runbook](../infra/README.md) and issues #21–24.
 
 ### 8.4 Release pipeline
 
