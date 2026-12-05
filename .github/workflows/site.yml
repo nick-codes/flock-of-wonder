@@ -25,9 +25,15 @@ jobs:
       - run: npm run lint
       - run: npm run build
       - run: npm test
+      - name: Browser smoke tests (Chromium, mobile and desktop)
+        if: matrix.site_env == 'staging'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/fow-browser" --no-audit --no-fund --no-package-lock playwright@1.56.1
+          node "$RUNNER_TEMP/fow-browser/node_modules/playwright/cli.js" install --with-deps chromium
+          BROWSER_TOOLS="$RUNNER_TEMP/fow-browser" node tools/browser-check.mjs
   publish:
     needs: validate
-    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    if: github.event_name != 'pull_request' && ((github.ref == 'refs/heads/main' && vars.STAGING_PAGES_READY == 'true') || startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-latest
     environment: ${{ startsWith(github.ref, 'refs/tags/v') && 'production' || 'staging' }}
     concurrency:
