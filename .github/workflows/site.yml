@@ -9,7 +9,7 @@ permissions:
   contents: read
 jobs:
   validate:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       matrix:
         site_env: [staging, production]
@@ -25,6 +25,13 @@ jobs:
       - run: npm run lint
       - run: npm run build
       - run: npm test
+      - name: Dependency remediation diagnostics
+        if: matrix.site_env == 'production'
+        run: |
+          cp package-lock.json "$RUNNER_TEMP/old-lock.json"
+          npm audit --json || true
+          npm audit fix --package-lock-only --ignore-scripts || true
+          node --input-type=module -e 'import fs from "node:fs"; const a=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/old-lock.json"));const b=JSON.parse(fs.readFileSync("package-lock.json"));const patch={};for(const k of new Set([...Object.keys(a.packages),...Object.keys(b.packages)])){if(JSON.stringify(a.packages[k])!==JSON.stringify(b.packages[k]))patch[k]=b.packages[k]??null;}console.log("LOCK_PATCH_JSON="+JSON.stringify(patch));'
       - name: Browser smoke tests (Chromium, mobile and desktop)
         if: matrix.site_env == 'staging'
         run: |
@@ -34,7 +41,7 @@ jobs:
   publish:
     needs: validate
     if: github.event_name != 'pull_request' && ((github.ref == 'refs/heads/main' && vars.STAGING_PAGES_READY == 'true') || startsWith(github.ref, 'refs/tags/v'))
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     environment: ${{ startsWith(github.ref, 'refs/tags/v') && 'production' || 'staging' }}
     concurrency:
       group: pages-${{ startsWith(github.ref, 'refs/tags/v') && 'production' || 'staging' }}
