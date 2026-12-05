@@ -1,9 +1,9 @@
 # Product Requirements Document — Flock of Wonder Website
 
-**Status:** Draft for owner review  
-**Version:** 0.1 · December 5, 2026  
+**Status:** Approved for implementation  
+**Version:** 1.0 · December 5, 2026  
 **Repository:** [nick-codes/flock-of-wonder](https://github.com/nick-codes/flock-of-wonder)  
-**Approval:** Requirements approval is required before implementation tickets are filed or implementation begins.
+**Approval:** Owner approved the PRD and proposed defaults on December 5, 2026; backlog creation and implementation authorized. Initial production release and manuscript publication require separate approval.
 
 ## 1. Product vision
 
@@ -226,7 +226,7 @@ These are proposed engineering targets, not claims of current compliance or meas
 
 ## 10. Delivery plan and dependencies
 
-This is a proposed backlog outline, not authorization to implement or file tickets.
+This backlog outline is approved for ticket creation and implementation.
 
 | Work package | Depends on | Deliverable |
 | --- | --- | --- |
@@ -262,7 +262,7 @@ Success at launch means visitors can understand the church, locate approved reso
 
 ## 12. Owner review questions
 
-Answers may be provided in a PRD edit or in discussion. The defaults below are recommendations, not approved decisions.
+Owner approved all proposed defaults on December 5, 2026, provisionally; any change is subject to review. No donations at launch; revisit in coming weeks. A future private versioned manuscript repository may publish explicitly approved excerpts and outlines to the public site. Do not give public builds access to private manuscript sources.
 
 | ID | Question | Proposed default |
 | --- | --- | --- |
@@ -304,6 +304,4 @@ Answers may be provided in a PRD edit or in discussion. The defaults below are r
 
 ## 15. Approval and change control
 
-This document is a proposal. Review and revise it before generating implementation tickets. Capture resolved decisions in this document or linked architecture decision records. Requirements approval authorizes backlog preparation only; implementation and the first public production release require their own explicit authorization.
-
-No application code, deployment workflow, DNS changes, production repository, or publication of manuscripts is authorized by this draft.
+The owner has approved the PRD defaults and authorized implementation and backlog creation. Record changes in this document or linked architecture decisions. Production launch, actual DNS cutover and manuscript publication remain separately gated. Owner actions for infrastructure and editorial approvals are tracked independently.
