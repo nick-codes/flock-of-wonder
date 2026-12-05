@@ -14,5 +14,7 @@ export function guard(events){
 }
 if(process.argv[1]?.endsWith('guard-plan.mjs')){
  const events=readFileSync(process.argv[2],'utf8').split('\n').filter(l=>l.trim()).map(l=>JSON.parse(l));
- console.log('Reviewed operation counts:',JSON.stringify(guard(events)));
+ const changes=guard(events);
+ for(const event of events){const m=event.resourcePreEvent?.metadata;if(m&&m.op!=='same')console.log(m.op+' '+m.urn.split('::').at(-1));}
+ console.log('Reviewed operation counts:',JSON.stringify(changes));
 }

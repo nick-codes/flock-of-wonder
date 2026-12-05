@@ -34,13 +34,8 @@ jobs:
         run: npm ci
       - working-directory: infra
         run: npm run typecheck && npm test
-      - name: Dependency remediation diagnostics
-        working-directory: infra
-        run: |
-          cp package-lock.json "$RUNNER_TEMP/infra-lock.json"
-          npm audit --json || true
-          npm audit fix --package-lock-only --ignore-scripts || true
-          node -e 'const fs=require("fs");const a=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/infra-lock.json"));const b=JSON.parse(fs.readFileSync("package-lock.json"));const patch={};for(const k of new Set([...Object.keys(a.packages),...Object.keys(b.packages)])){if(JSON.stringify(a.packages[k])!==JSON.stringify(b.packages[k]))patch[k]=b.packages[k]??null;}console.log("LOCK_PATCH_JSON="+JSON.stringify(patch));'
+      - working-directory: infra
+        run: npm audit --audit-level=high
       - run: bash -n infra/bootstrap.sh
       - name: Validate workflow syntax
         run: |
@@ -103,14 +98,23 @@ jobs:
       - uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551 # v7
         with:
           pulumi-version: 3.277.0
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3
       - name: Initialize stack (explicit only)
         if: env.OPERATION == 'init'
         working-directory: infra/dns
         run: |
+          set -euo pipefail
+          umask 077
+          settings="Pulumi.$STACK.yaml"
+          location="gs://$PULUMI_STATE_BUCKET/stack-settings/$settings"
           if pulumi stack select "$STACK" --non-interactive; then
-            echo "Stack already exists; nothing initialized."
+            gcloud storage cp "$location" "$settings"
+            echo "Stack already exists; restored encrypted stack settings."
           else
             pulumi stack init "$STACK" --secrets-provider "$PULUMI_SECRETS_PROVIDER" --non-interactive
+            test -s "$settings"
+            gcloud storage cp --if-generation-match=0 "$settings" "$location"
+            echo "Initialized stack and persisted KMS-encrypted settings."
           fi
       - name: Inventory Cloudflare and inspect existing state
         if: env.OPERATION != 'init'
@@ -122,7 +126,8 @@ jobs:
           test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Missing CLOUDFLARE_API_TOKEN"; exit 1; }
           umask 077
           pulumi stack select "$STACK" --non-interactive
-          pulumi config refresh --stack "$STACK" --force --non-interactive
+          gcloud storage cp "gs://$PULUMI_STATE_BUCKET/stack-settings/Pulumi.$STACK.yaml" "Pulumi.$STACK.yaml"
+          grep -Fx "secretsprovider: $PULUMI_SECRETS_PROVIDER" "Pulumi.$STACK.yaml" >/dev/null || { echo "::error::Unexpected stack secrets provider"; exit 1; }
           pulumi stack export --stack "$STACK" --file "$RUNNER_TEMP/dns.state.json" --non-interactive
           node ../build/dns/inventory.js "$STACK" "$RUNNER_TEMP/dns.state.json" "$RUNNER_TEMP/adopt.json"
           count="$(jq length "$RUNNER_TEMP/adopt.json")"
@@ -162,4 +167,4 @@ jobs:
           echo "Infrastructure applied to $STACK. Verify GitHub Pages, DNS and HTTPS per runbook." >> "$GITHUB_STEP_SUMMARY"
       - name: Remove local state exports and plans
         if: always()
-        run: rm -f "$RUNNER_TEMP/dns.state.json" "$RUNNER_TEMP/adopt.json" "$RUNNER_TEMP/imports.json" "$RUNNER_TEMP/dns.plan" "$RUNNER_TEMP/dns.preview.json"
+        run: rm -f infra/dns/Pulumi.staging.yaml infra/dns/Pulumi.production.yaml "$RUNNER_TEMP/dns.state.json" "$RUNNER_TEMP/adopt.json" "$RUNNER_TEMP/imports.json" "$RUNNER_TEMP/dns.plan" "$RUNNER_TEMP/dns.preview.json"

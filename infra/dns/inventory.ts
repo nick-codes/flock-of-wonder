@@ -68,6 +68,6 @@ if(require.main===module){
   const [stack,stateFile,outFile]=process.argv.slice(2);
   if(stack!=='staging'&&stack!=='production')throw Error('Invalid stack');
   if(!process.env.CLOUDFLARE_API_TOKEN)throw Error('Missing Cloudflare API token');
-  const state=JSON.parse(readFileSync(stateFile,'utf8')).deployment.resources??[];
+  const state=JSON.parse(readFileSync(stateFile,'utf8')).deployment?.resources??[];
   inventory(stack,state).then(imports=>{writeFileSync(outFile,JSON.stringify(imports));console.log('Inventory complete; '+imports.length+' matching unmanaged resources require explicit adoption.');}).catch(e=>{console.error(e.message);process.exitCode=1;});
 }
