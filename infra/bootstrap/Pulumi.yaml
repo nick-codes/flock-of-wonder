@@ -1,0 +1,4 @@
+name: flock-of-wonder-bootstrap
+runtime: nodejs
+description: Administrator-owned state buckets, KMS and GitHub workload identities
+main: index.ts
