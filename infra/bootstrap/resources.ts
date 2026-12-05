@@ -26,12 +26,12 @@ export function provision(s:Settings){
     const pool=new gcp.iam.WorkloadIdentityPool('pool-'+environment,{
       project:s.project,workloadIdentityPoolId:'fow-'+environment,displayName:'Flock of Wonder '+environment
     },opts);
-    const subject='repo:'+s.repository+':environment:'+environment;
+    const subject=s.ownerId+'-'+s.repositoryId+'-'+environment;
     const oidc=new gcp.iam.WorkloadIdentityPoolProvider('github-'+environment,{
       project:s.project,workloadIdentityPoolId:pool.workloadIdentityPoolId,workloadIdentityPoolProviderId:'github',
       displayName:'GitHub Actions main infra workflow',
-      attributeMapping:{'google.subject':'assertion.sub'},
-      attributeCondition:`assertion.repository_id == "${s.repositoryId}" && assertion.repository_owner_id == "${s.ownerId}" && assertion.ref == "refs/heads/main" && assertion.sub == "${subject}" && assertion.workflow_ref == "${s.repository}/.github/workflows/infra.yml@refs/heads/main"`,
+      attributeMapping:{'google.subject':"assertion.repository_owner_id + '-' + assertion.repository_id + '-' + assertion.environment"},
+      attributeCondition:`assertion.repository_id == "${s.repositoryId}" && assertion.repository_owner_id == "${s.ownerId}" && assertion.ref == "refs/heads/main" && assertion.environment == "${environment}" && assertion.workflow_ref == "${s.repository}/.github/workflows/infra.yml@refs/heads/main"`,
       oidc:{issuerUri:'https://token.actions.githubusercontent.com'}
     },opts);
     const member=pulumi.interpolate`serviceAccount:${sa.email}`;

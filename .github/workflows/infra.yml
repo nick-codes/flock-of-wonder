@@ -35,6 +35,10 @@ jobs:
       - working-directory: infra
         run: npm run typecheck && npm test
       - run: bash -n infra/bootstrap.sh
+      - name: Validate workflow syntax
+        run: |
+          GOBIN="$RUNNER_TEMP" go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
+          "$RUNNER_TEMP/actionlint" .github/workflows/infra.yml
   infra:
     needs: check
     if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.INFRA_STAGING_READY == 'true'))
@@ -60,6 +64,7 @@ jobs:
       CLOUDFLARE_COM_ZONE_ID: ${{ vars.CLOUDFLARE_COM_ZONE_ID }}
       ENABLE_STAGING_ALIAS: ${{ vars.ENABLE_STAGING_ALIAS }}
       PULUMI_SKIP_UPDATE_CHECK: 'true'
+      PULUMI_ENABLE_STREAMING_JSON_PREVIEW: 'true'
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - name: Validate backend and authorization boundary
@@ -84,11 +89,13 @@ jobs:
           cache-dependency-path: infra/package-lock.json
       - working-directory: infra
         run: npm ci && npm run typecheck && npm test
-      - uses: google-github-actions/auth@v3
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
         with:
           workload_identity_provider: ${{ env.GCP_WIF_PROVIDER }}
           service_account: ${{ env.GCP_DEPLOY_SA }}
-      - uses: pulumi/actions@v7
+      - uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551 # v7
+        with:
+          pulumi-version: 3.277.0
       - name: Initialize stack (explicit only)
         if: env.OPERATION == 'init'
         working-directory: infra/dns
