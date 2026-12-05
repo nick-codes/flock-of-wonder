@@ -4,12 +4,12 @@ The website project for Flock of Wonder, a church exploring curiosity, wonder, c
 
 This project will provide a public introduction to the church and, as publications are approved for release, a home for its theology books and companion resources.
 
-**Status:** Planning and requirements review. The website is not yet launched.
+**Status:** Requirements approved; implementation underway. The website is not yet launched.
 
 ## Project documentation
 
 - [Product Requirements Document](docs/product-requirements.md) — proposed scope, architecture, launch criteria, and open decisions.
-- [Issue tracker](https://github.com/nick-codes/flock-of-wonder/issues) — implementation work will be tracked here following requirements approval.
+- [Issue tracker](https://github.com/nick-codes/flock-of-wonder/issues) — implementation and owner actions are tracked here.
 
 ## Planned environments
 
@@ -31,4 +31,16 @@ The implementation will follow the conventions of [nick.codes](https://github.co
 
 This repository is public. Do not commit unpublished manuscripts, private church or member information, or credentials. Publication of theological content requires explicit editorial approval. Public visibility does not itself grant permission to reuse the church's writing or artwork; licensing terms will be established before publication.
 
-Implementation and contribution instructions will be added after the project requirements are approved.
+## Local development
+
+Use Node 22 LTS and npm:
+
+```sh
+npm ci
+npm run dev
+npm run lint
+npm run build
+npm test
+```
+
+Build defaults to staging. For a production-equivalent build run `SITE_ENV=production npm run build` followed by `SITE_ENV=production npm test`. See [deployment runbook](docs/deployment.md), [engineering guide](AGENTS.md), and [publishing workflow](docs/publishing.md).

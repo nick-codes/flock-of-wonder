@@ -1,0 +1,59 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile,stat} from 'node:fs/promises';
+import {resolve,join,extname,sep} from 'node:path';
+import {createRequire} from 'node:module';
+import {routes} from '../src/content/routes.js';
+const require=createRequire(join(process.env.BROWSER_TOOLS,'package.json'));
+const {chromium}=require('playwright');
+const root=resolve('dist');
+const types={'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.json':'application/json','.txt':'text/plain'};
+const server=createServer(async(req,res)=>{
+  let file,status=200;
+  try{
+    const path=decodeURIComponent(new URL(req.url,'http://localhost').pathname);
+    file=resolve(root,'.'+path);
+    if(file!==root&&!file.startsWith(root+sep))throw Error('Invalid path');
+    if((await stat(file)).isDirectory())file=join(file,'index.html');
+    await stat(file);
+  }catch{file=join(root,'404.html');status=404}
+  try{res.writeHead(status,{'Content-Type':types[extname(file)]||'application/octet-stream'});res.end(await readFile(file))}catch{res.writeHead(500);res.end()}
+});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const origin='http://127.0.0.1:'+server.address().port;
+let browser;
+try{
+  browser=await chromium.launch({headless:true});
+  for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+    const page=await browser.newPage({viewport});
+    const errors=[];
+    page.on('pageerror',error=>errors.push(error.message));
+    for(const route of routes){
+      const response=await page.goto(origin+route.path);
+      assert.equal(response.status(),200,route.path);
+      await page.locator('main h1').waitFor();
+      assert.equal(await page.locator('main h1').count(),1);
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Horizontal overflow: '+route.path+' '+viewport.width);
+      assert.ok(await page.locator('meta[name="robots"]').getAttribute('content')==='noindex,nofollow');
+    }
+    await page.goto(origin+'/');
+    await page.keyboard.press('Tab');
+    assert.equal(await page.locator(':focus').getAttribute('href'),'#main','Skip link must be first keyboard target');
+    await page.getByRole('link',{name:'Explore our theology'}).click();
+    await page.waitForURL('**/theology');
+    await page.getByRole('link',{name:'Discover the books'}).click();
+    await page.waitForURL('**/books');
+    await page.getByRole('link',{name:'The Curiosity of Participation',exact:true}).click();
+    await page.waitForURL('**/books/the-curiosity-of-participation');
+    assert.ok(await page.getByText('Forthcoming — not yet available to read or download').isVisible());
+    const missing=await page.goto(origin+'/unrecognized-path');
+    assert.equal(missing.status(),404);
+    assert.ok(await page.getByRole('heading',{name:'A different path'}).isVisible());
+    assert.deepEqual(errors,[],'Browser runtime errors');
+    await page.close();
+  }
+  console.log('Desktop and mobile Chromium route, keyboard, navigation and 404 checks passed.');
+}finally{
+  await browser?.close();
+  await new Promise(r=>server.close(r));
+}
