@@ -1,0 +1,174 @@
+name: Infrastructure
+on:
+  pull_request:
+    paths: ['infra/**', '.github/workflows/infra.yml']
+  push:
+    branches: [main]
+    paths: ['infra/**', '.github/workflows/infra.yml']
+  workflow_dispatch:
+    inputs:
+      stack:
+        description: Infrastructure stack
+        type: choice
+        options: [staging, production]
+        default: staging
+      operation:
+        description: Explicit operation (preview is read-only)
+        type: choice
+        options: [preview, init, adopt, apply]
+        default: preview
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: infra/package-lock.json
+      - working-directory: infra
+        run: npm ci
+      - working-directory: infra
+        run: npm run typecheck && npm test
+      - working-directory: infra
+        run: npm audit --audit-level=high
+      - run: bash -n infra/bootstrap.sh infra/test-local-backend.sh
+      - uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551 # v7
+        with:
+          pulumi-version: 3.277.0
+      - run: bash infra/test-local-backend.sh
+      - name: Validate workflow syntax
+        run: |
+          GOBIN="$RUNNER_TEMP" go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
+          "$RUNNER_TEMP/actionlint" .github/workflows/infra.yml
+  infra:
+    needs: check
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.INFRA_STAGING_READY == 'true'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    environment: ${{ inputs.stack || 'staging' }}
+    concurrency:
+      group: flock-infra-${{ inputs.stack || 'staging' }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      STACK: ${{ inputs.stack || 'staging' }}
+      OPERATION: ${{ inputs.operation || 'apply' }}
+      GCP_PROJECT: ${{ vars.GCP_PROJECT }}
+      PULUMI_STATE_BUCKET: ${{ vars.PULUMI_STATE_BUCKET }}
+      PULUMI_SECRETS_PROVIDER: ${{ vars.PULUMI_SECRETS_PROVIDER }}
+      GCP_WIF_PROVIDER: ${{ vars.GCP_WIF_PROVIDER }}
+      GCP_DEPLOY_SA: ${{ vars.GCP_DEPLOY_SA }}
+      CLOUDFLARE_NICK_CODES_ZONE_ID: ${{ vars.CLOUDFLARE_NICK_CODES_ZONE_ID }}
+      CLOUDFLARE_ORG_ZONE_ID: ${{ vars.CLOUDFLARE_ORG_ZONE_ID }}
+      CLOUDFLARE_COM_ZONE_ID: ${{ vars.CLOUDFLARE_COM_ZONE_ID }}
+      ENABLE_STAGING_ALIAS: ${{ vars.ENABLE_STAGING_ALIAS }}
+      PULUMI_SKIP_UPDATE_CHECK: 'true'
+      PULUMI_ENABLE_STREAMING_JSON_PREVIEW: 'true'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Validate backend and authorization boundary
+        shell: bash
+        run: |
+          set -euo pipefail
+          for k in GCP_PROJECT PULUMI_STATE_BUCKET PULUMI_SECRETS_PROVIDER GCP_WIF_PROVIDER GCP_DEPLOY_SA; do
+            [[ -n "${!k:-}" ]] || { echo "::error::Missing $k; see infra/README.md"; exit 1; }
+          done
+          [[ "$STACK" == staging || "$STACK" == production ]]
+          [[ "$PULUMI_STATE_BUCKET" == "$GCP_PROJECT-fow-state-$STACK" ]]
+          [[ "$GCP_DEPLOY_SA" == "fow-infra-$STACK@$GCP_PROJECT.iam.gserviceaccount.com" ]]
+          [[ "$PULUMI_SECRETS_PROVIDER" == "gcpkms://projects/$GCP_PROJECT/locations/"*"/keyRings/fow-pulumi/cryptoKeys/fow-$STACK" ]]
+          if [[ "$STACK" == production ]]; then
+            [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]
+          fi
+          echo "PULUMI_BACKEND_URL=gs://$PULUMI_STATE_BUCKET" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: infra/package-lock.json
+      - working-directory: infra
+        run: npm ci && npm run typecheck && npm test
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ env.GCP_WIF_PROVIDER }}
+          service_account: ${{ env.GCP_DEPLOY_SA }}
+      - uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551 # v7
+        with:
+          pulumi-version: 3.277.0
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3
+      - name: Initialize stack (explicit only)
+        if: env.OPERATION == 'init'
+        working-directory: infra/dns
+        run: |
+          set -euo pipefail
+          umask 077
+          settings="Pulumi.$STACK.yaml"
+          location="gs://$PULUMI_STATE_BUCKET/stack-settings/$settings"
+          if pulumi stack select "$STACK" --non-interactive; then
+            gcloud storage cp "$location" "$settings"
+            echo "Stack already exists; restored encrypted stack settings."
+          else
+            pulumi stack init "$STACK" --secrets-provider "$PULUMI_SECRETS_PROVIDER" --non-interactive
+            test -s "$settings"
+            gcloud storage cp --if-generation-match=0 "$settings" "$location"
+            echo "Initialized stack and persisted KMS-encrypted settings."
+          fi
+      - name: Inventory Cloudflare and inspect existing state
+        if: env.OPERATION != 'init'
+        working-directory: infra/dns
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Missing CLOUDFLARE_API_TOKEN"; exit 1; }
+          umask 077
+          pulumi stack select "$STACK" --non-interactive
+          gcloud storage cp "gs://$PULUMI_STATE_BUCKET/stack-settings/Pulumi.$STACK.yaml" "Pulumi.$STACK.yaml"
+          grep -Fx "secretsprovider: $PULUMI_SECRETS_PROVIDER" "Pulumi.$STACK.yaml" >/dev/null || { echo "::error::Unexpected stack secrets provider"; exit 1; }
+          pulumi stack export --stack "$STACK" --file "$RUNNER_TEMP/dns.state.json" --non-interactive
+          node ../build/dns/inventory.js "$STACK" "$RUNNER_TEMP/dns.state.json" "$RUNNER_TEMP/adopt.json"
+          count="$(jq length "$RUNNER_TEMP/adopt.json")"
+          echo "## $STACK inventory: $count matching unowned resources" >> "$GITHUB_STEP_SUMMARY"
+          jq -r '.[] | "- " + .name + " (" + .type + ")"' "$RUNNER_TEMP/adopt.json" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$OPERATION" != adopt && "$count" != 0 ]]; then
+            echo "::error::Existing matching records require separate authorized adopt dispatch before preview/apply"; exit 1
+          fi
+      - name: Adopt matching existing resources (state only)
+        if: env.OPERATION == 'adopt'
+        working-directory: infra/dns
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ "$(jq length "$RUNNER_TEMP/adopt.json")" == 0 ]]; then echo "Nothing to adopt"; exit 0; fi
+          jq '{resources:.}' "$RUNNER_TEMP/adopt.json" > "$RUNNER_TEMP/imports.json"
+          pulumi import --stack "$STACK" --file "$RUNNER_TEMP/imports.json" --yes --protect --non-interactive --generate-code=false
+      - name: Preview and reject destructive changes
+        if: env.OPERATION == 'preview' || env.OPERATION == 'apply'
+        working-directory: infra/dns
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          pulumi preview --stack "$STACK" --refresh --save-plan "$RUNNER_TEMP/dns.plan" --json --non-interactive > "$RUNNER_TEMP/dns.preview.json"
+          node ../guard-plan.mjs "$RUNNER_TEMP/dns.preview.json" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Apply reviewed plan
+        if: env.OPERATION == 'apply'
+        working-directory: infra/dns
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          pulumi up --stack "$STACK" --plan "$RUNNER_TEMP/dns.plan" --yes --skip-preview --non-interactive
+          echo "Infrastructure applied to $STACK. Verify GitHub Pages, DNS and HTTPS per runbook." >> "$GITHUB_STEP_SUMMARY"
+      - name: Remove local state exports and plans
+        if: always()
+        run: rm -f infra/dns/Pulumi.staging.yaml infra/dns/Pulumi.production.yaml "$RUNNER_TEMP/dns.state.json" "$RUNNER_TEMP/adopt.json" "$RUNNER_TEMP/imports.json" "$RUNNER_TEMP/dns.plan" "$RUNNER_TEMP/dns.preview.json"

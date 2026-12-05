@@ -1,0 +1,17 @@
+{
+  "name": "flock-of-wonder-infra",
+  "private": true,
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "tsc && node --test build/test/*.test.js"
+  },
+  "dependencies": {
+    "@pulumi/cloudflare": "^6.17.0",
+    "@pulumi/gcp": "^8.0.0",
+    "@pulumi/pulumi": "^3.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "typescript": "^5.4"
+  }
+}
