@@ -34,6 +34,13 @@ jobs:
         run: npm ci
       - working-directory: infra
         run: npm run typecheck && npm test
+      - name: Dependency remediation diagnostics
+        working-directory: infra
+        run: |
+          cp package-lock.json "$RUNNER_TEMP/infra-lock.json"
+          npm audit --json || true
+          npm audit fix --package-lock-only --ignore-scripts || true
+          node -e 'const fs=require("fs");const a=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/infra-lock.json"));const b=JSON.parse(fs.readFileSync("package-lock.json"));const patch={};for(const k of new Set([...Object.keys(a.packages),...Object.keys(b.packages)])){if(JSON.stringify(a.packages[k])!==JSON.stringify(b.packages[k]))patch[k]=b.packages[k]??null;}console.log("LOCK_PATCH_JSON="+JSON.stringify(patch));'
       - run: bash -n infra/bootstrap.sh
       - name: Validate workflow syntax
         run: |
