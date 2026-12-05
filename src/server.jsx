@@ -1,0 +1,1 @@
+import {renderToString} from 'react-dom/server';import {StaticRouter} from 'react-router-dom';import App from './App.jsx';export {routes} from './content/routes.js';export function render(path){return renderToString(<StaticRouter location={path}><App/></StaticRouter>)}
