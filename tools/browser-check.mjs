@@ -36,9 +36,25 @@ try{
       await page.locator('main h1').waitFor();
       assert.equal(await page.locator('main h1').count(),1);
       const styles=await page.evaluate(()=>({background:getComputedStyle(document.documentElement).backgroundColor,header:getComputedStyle(document.querySelector('.header')).display,heading:getComputedStyle(document.querySelector('main h1')).fontFamily,sheets:[...document.querySelectorAll('link[rel=stylesheet]')].every(l=>!!l.sheet)}));
-      assert.equal(styles.background,'rgb(248, 245, 237)','Missing site background: '+route.path);
+      assert.equal(styles.background,'rgb(250, 245, 239)','Missing site background: '+route.path);
       assert.equal(styles.header,'flex','Missing header styling: '+route.path);
       assert.match(styles.heading,/Georgia/,'Missing heading styling: '+route.path);
+      const failures=await page.evaluate(()=>{
+        const lum=rgb=>rgb.slice(0,3).map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);
+        const parse=s=>s.startsWith('rgb')?s.match(/[\\d.]+/g).map(Number):null;
+        const failures=[];
+        for(const el of document.querySelectorAll('body *')){
+          if(![...el.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())||!el.getClientRects().length)continue;
+          const style=getComputedStyle(el),fg=parse(style.color);
+          let bg=null;
+          for(let p=el;p;p=p.parentElement){const c=parse(getComputedStyle(p).backgroundColor);if(c&&(c.length===3||c[3]===1)){bg=c;break}}
+          if(!fg||!bg){failures.push('Unresolved colors: '+el.tagName);continue}
+          const a=lum(fg),b=lum(bg),ratio=(Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+          if(ratio<4.5)failures.push(el.tagName+' '+el.textContent.trim().slice(0,60)+' '+ratio.toFixed(2));
+        }
+        return failures;
+      });
+      assert.deepEqual(failures,[],'Text contrast: '+route.path);
       assert.ok(styles.sheets,'Stylesheet failed to load: '+route.path);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Horizontal overflow: '+route.path+' '+viewport.width);
       assert.ok(await page.locator('meta[name="robots"]').getAttribute('content')==='noindex,nofollow');
