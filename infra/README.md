@@ -76,3 +76,7 @@ bash -n bootstrap.sh
 ```
 
 References: [Pulumi DIY backends](https://www.pulumi.com/docs/iac/concepts/state-and-backends/), [Cloudflare redirects](https://developers.cloudflare.com/rules/url-forwarding/single-redirects/create-api/), [GitHub Pages custom domains](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site), [Notch infrastructure workflow](https://github.com/nick-codes/notch/blob/main/.github/workflows/infra.yml).
+
+## Pulumi language-host quality gate
+
+Both Pulumi projects explicitly select their own tsconfig.json, extending the common ES2022 configuration. CI typechecks each project and exercises the actual Pulumi TypeScript entrypoints using the real language host, disposable local state and mocked resource registration for bootstrap, staging DNS and production DNS. No cloud credentials are required. A root tsc pass alone is insufficient. Run `bash infra/test-pulumi-typescript.sh` locally with the pinned Pulumi CLI after `npm ci` in infra/.

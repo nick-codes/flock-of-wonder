@@ -1,4 +1,8 @@
 name: flock-of-wonder-dns
-runtime: nodejs
+runtime:
+  name: nodejs
+  options:
+    typescript: true
+    tsconfig: tsconfig.json
 description: Independent Cloudflare DNS and redirect stacks
 main: index.ts

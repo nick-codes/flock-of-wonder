@@ -2,7 +2,7 @@
   "name": "flock-of-wonder-infra",
   "private": true,
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --project bootstrap/tsconfig.json --noEmit && tsc --project dns/tsconfig.json --noEmit",
     "test": "tsc && node --test build/test/*.test.js"
   },
   "dependencies": {
