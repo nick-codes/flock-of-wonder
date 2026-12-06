@@ -36,7 +36,8 @@ jobs:
         run: npm run typecheck && npm test
       - working-directory: infra
         run: npm audit --audit-level=high
-      - run: bash -n infra/bootstrap.sh infra/test-local-backend.sh
+      - run: bash -n infra/bootstrap.sh infra/test-local-backend.sh infra/bootstrap-setup.sh infra/test-bootstrap-setup.sh
+      - run: bash infra/test-bootstrap-setup.sh
       - uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551 # v7
         with:
           pulumi-version: 3.277.0
