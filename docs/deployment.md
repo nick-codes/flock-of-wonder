@@ -38,3 +38,7 @@ curl -I 'https://www.flockofwonder.org/books?source=test'
 ```
 
 Expect HTTPS, correct SHA, 200 on known routes, 404 on unknown routes, correct production canonical and preserved path/query on redirects. Record evidence in #9 and #10. DNS and live deployments have not yet been verified.
+
+## Publication integrity and live verification
+
+Publishing compares file contents using rsync checksums and independently verifies every current build file byte-for-byte before committing. Previous hashed assets under assets/ are retained to support cached HTML (review accumulated assets periodically; do not remove assets still referenced by cached pages). All other stale files are deleted. CI checks that every prerendered page references the same current CSS/JS and that computed styling loads in Chromium. Live verification retries for up to 15 minutes with cache-busting requests, logs actual observed version/status failures, and requires every route, 404 and CSS/JS asset to match the current build. A publish is not considered verified just because Pages built successfully. If verification fails, inspect the published branch and last logged mismatch before rerunning.
