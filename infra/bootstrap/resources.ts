@@ -29,7 +29,7 @@ export function provision(s:Settings){
     const subject=s.ownerId+'-'+s.repositoryId+'-'+environment;
     const oidc=new gcp.iam.WorkloadIdentityPoolProvider('github-'+environment,{
       project:s.project,workloadIdentityPoolId:pool.workloadIdentityPoolId,workloadIdentityPoolProviderId:'github',
-      displayName:'GitHub Actions main infra workflow',
+      displayName:'GitHub Actions '+environment,
       attributeMapping:{'google.subject':"assertion.repository_owner_id + '-' + assertion.repository_id + '-' + assertion.environment"},
       attributeCondition:`assertion.repository_id == "${s.repositoryId}" && assertion.repository_owner_id == "${s.ownerId}" && assertion.ref == "refs/heads/main" && assertion.environment == "${environment}" && assertion.workflow_ref == "${s.repository}/.github/workflows/infra.yml@refs/heads/main"`,
       oidc:{issuerUri:'https://token.actions.githubusercontent.com'}

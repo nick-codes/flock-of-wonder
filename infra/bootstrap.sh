@@ -41,10 +41,15 @@ if [[ "$mode" == preview || "$mode" == apply ]]; then
   run "$local_backend" config set ownerId 14146925 --stack bootstrap
   cp "$config" "$work/Pulumi.bootstrap.yaml"
   if [[ "$mode" == preview ]]; then
+    rm -f "$work/bootstrap.plan"
     run "$local_backend" preview --stack bootstrap --diff --save-plan "$work/bootstrap.plan"
     echo "Review this plan; apply only if intended."
   else
-    run "$local_backend" up --stack bootstrap --plan "$work/bootstrap.plan" --yes --skip-preview
+    if ! run "$local_backend" up --stack bootstrap --plan "$work/bootstrap.plan" --yes --skip-preview; then
+      rm -f "$work/bootstrap.plan"
+      echo "Apply failed; successful resources remain in local state. Fix the error, then run preview again before apply. Do not delete the backend." >&2
+      exit 1
+    fi
     rm -f "$work/bootstrap.plan"
     run "$local_backend" stack output --stack bootstrap
     echo "Apply succeeded. Run migrate before configuring CI."
