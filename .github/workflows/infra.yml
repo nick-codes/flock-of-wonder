@@ -159,7 +159,14 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          pulumi preview --stack "$STACK" --refresh --save-plan "$RUNNER_TEMP/dns.plan" --json --non-interactive > "$RUNNER_TEMP/dns.preview.json"
+          if pulumi preview --stack "$STACK" --refresh --save-plan "$RUNNER_TEMP/dns.plan" --json --non-interactive > "$RUNNER_TEMP/dns.preview.json" 2> "$RUNNER_TEMP/dns.preview.stderr"; then
+            : # The successful preview is summarized by the plan guard below.
+          else
+            status=$?
+            node ../preview-diagnostics.mjs "$RUNNER_TEMP/dns.preview.json" "$RUNNER_TEMP/dns.preview.stderr"
+            echo "::error::Pulumi preview failed (exit $status); see sanitized diagnostics above."
+            exit "$status"
+          fi
           node ../guard-plan.mjs "$RUNNER_TEMP/dns.preview.json" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Apply reviewed plan
         if: env.OPERATION == 'apply'
@@ -172,4 +179,4 @@ jobs:
           echo "Infrastructure applied to $STACK. Verify GitHub Pages, DNS and HTTPS per runbook." >> "$GITHUB_STEP_SUMMARY"
       - name: Remove local state exports and plans
         if: always()
-        run: rm -f infra/dns/Pulumi.staging.yaml infra/dns/Pulumi.production.yaml "$RUNNER_TEMP/dns.state.json" "$RUNNER_TEMP/adopt.json" "$RUNNER_TEMP/imports.json" "$RUNNER_TEMP/dns.plan" "$RUNNER_TEMP/dns.preview.json"
+        run: rm -f infra/dns/Pulumi.staging.yaml infra/dns/Pulumi.production.yaml "$RUNNER_TEMP/dns.state.json" "$RUNNER_TEMP/adopt.json" "$RUNNER_TEMP/imports.json" "$RUNNER_TEMP/dns.plan" "$RUNNER_TEMP/dns.preview.json" "$RUNNER_TEMP/dns.preview.stderr"
