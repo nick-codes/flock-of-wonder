@@ -29,3 +29,11 @@ test "$(pulumi stack output status --stack test --non-interactive)" = local-only
 pulumi preview --stack test --refresh --save-plan "$work/plan2" --json --non-interactive > "$work/events2"
 node "$root/guard-plan.mjs" "$work/events2"
 echo "Local CLI preview, guarded plan apply and checkpoint migration passed"
+# A real language-host failure must produce useful sanitized diagnostics.
+printf 'throw new Error("fow intentional diagnostic regression");\n' > index.js
+if pulumi preview --stack test --json --non-interactive > "$work/fail.json" 2> "$work/fail.stderr"; then
+  echo "Expected preview to fail" >&2; exit 1
+fi
+node "$root/preview-diagnostics.mjs" "$work/fail.json" "$work/fail.stderr" 2> "$work/diagnostic"
+grep -F 'fow intentional diagnostic regression' "$work/diagnostic" >/dev/null
+echo "Real failed preview diagnostic reporting passed"
