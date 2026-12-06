@@ -4,23 +4,28 @@ Pulumi TypeScript with GCS DIY state. No Pulumi Cloud or GCP service account key
 
 ## Architecture and owner responsibilities (#24)
 
-Select a dedicated GCP project with billing enabled, a region such as us-central1, and permission to administer IAM, WIF, storage and KMS for initial provisioning. Install Node 22, npm, gcloud, jq, Pulumi CLI (use a version compatible with the pinned SDK), and gh. Authenticate locally with your administrator identity using gcloud auth login and gcloud auth application-default login. Enable required services in the selected project:
+The dedicated GCP project ID is `flock-of-wonder-infra` (both staging and production use separate state buckets and identities in this project). Install Node 22, npm, gcloud, jq, Pulumi CLI (compatible with the pinned SDK), and gh. You need permission to create the project, link an authorized billing account, enable APIs, and administer IAM, WIF, storage and KMS.
+
+Run the owner-only setup from a local clone:
 
 ```sh
-gcloud services enable iam.googleapis.com iamcredentials.googleapis.com sts.googleapis.com storage.googleapis.com cloudkms.googleapis.com cloudresourcemanager.googleapis.com --project YOUR_PROJECT
+gcloud billing accounts list --filter='open=true'
+bash infra/bootstrap-setup.sh --billing-account YOUR_BILLING_ACCOUNT_ID
 ```
+
+Use the actual billing account ID from the first command. Add `--login` if you need interactive gcloud and Application Default Credentials authentication, and `--organization ID` or `--folder ID` if the new project belongs under a particular parent. If billing is already enabled, omit the account flag. The setup script creates/reuses the project, links billing only if necessary (never switches an existing billing account), enables the required APIs, selects the project and sets the ADC quota project. It does not provision any Pulumi resources or delete any old projects.
 
 Review project IAM: only administrators should have access to the bootstrap bucket. Project-wide inherited IAM may override bucket-level isolation; do not grant broad storage or KMS roles to deployment identities. GCS storage, requests, KMS keys/operations and any retained versions incur usage-based costs. No compute services are provisioned. Confirm GCP budget and organization policy before applying.
 
 Set PULUMI_CONFIG_PASSPHRASE locally to a strong unique value retained in a password manager (never commit or put into Actions). Run from a clone of the approved main branch:
 
 ```sh
-bash infra/bootstrap.sh preview YOUR_PROJECT us-central1
+bash infra/bootstrap.sh preview flock-of-wonder-infra us-central1
 # Review the actual GCP resource plan before proceeding.
-bash infra/bootstrap.sh apply YOUR_PROJECT us-central1
-bash infra/bootstrap.sh migrate YOUR_PROJECT
-bash infra/bootstrap.sh remote-preview YOUR_PROJECT
-bash infra/bootstrap.sh configure-github YOUR_PROJECT
+bash infra/bootstrap.sh apply flock-of-wonder-infra us-central1
+bash infra/bootstrap.sh migrate flock-of-wonder-infra
+bash infra/bootstrap.sh remote-preview flock-of-wonder-infra
+bash infra/bootstrap.sh configure-github flock-of-wonder-infra
 ```
 
 If apply fails partway through, preserve the local backend and use the same project, location and passphrase. Fix the reported error, run preview again to generate a fresh plan, review that it retains successfully created resources, then apply. Never migrate an incomplete bootstrap or delete the local backend to retry.
