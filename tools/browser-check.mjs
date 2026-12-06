@@ -56,7 +56,9 @@ try{
     await page.waitForURL('**/books');
     await page.getByRole('link',{name:'The Curiosity of Participation',exact:true}).click();
     await page.waitForURL('**/books/the-curiosity-of-participation');
-    assert.ok(await page.getByText('Forthcoming — not yet available to read or download').isVisible());
+    assert.ok(await page.getByRole('heading',{name:'Preamble',exact:true}).isVisible());
+    assert.ok(await page.getByRole('heading',{name:'Reader’s Covenant',exact:true}).isVisible());
+    assert.ok(await page.getByText('Forthcoming — read the approved excerpt below; the complete book is not yet available',{exact:true}).isVisible());
     const missing=await page.goto(origin+'/unrecognized-path');
     assert.equal(missing.status(),404);
     assert.ok(await page.getByRole('heading',{name:'A different path'}).isVisible());
