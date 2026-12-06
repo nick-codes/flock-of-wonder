@@ -28,11 +28,18 @@ try{
     const page=await browser.newPage({viewport});
     const errors=[];
     page.on('pageerror',error=>errors.push(error.message));
+    page.on('response',response=>{if(['stylesheet','script','image'].includes(response.request().resourceType())&&response.status()>=400)errors.push('Asset '+response.status()+' '+response.url());});
+    page.on('requestfailed',request=>{if(['stylesheet','script','image'].includes(request.resourceType()))errors.push('Asset request failed '+request.url());});
     for(const route of routes){
       const response=await page.goto(origin+route.path);
       assert.equal(response.status(),200,route.path);
       await page.locator('main h1').waitFor();
       assert.equal(await page.locator('main h1').count(),1);
+      const styles=await page.evaluate(()=>({background:getComputedStyle(document.documentElement).backgroundColor,header:getComputedStyle(document.querySelector('.header')).display,heading:getComputedStyle(document.querySelector('main h1')).fontFamily,sheets:[...document.querySelectorAll('link[rel=stylesheet]')].every(l=>!!l.sheet)}));
+      assert.equal(styles.background,'rgb(248, 245, 237)','Missing site background: '+route.path);
+      assert.equal(styles.header,'flex','Missing header styling: '+route.path);
+      assert.match(styles.heading,/Georgia/,'Missing heading styling: '+route.path);
+      assert.ok(styles.sheets,'Stylesheet failed to load: '+route.path);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Horizontal overflow: '+route.path+' '+viewport.width);
       assert.ok(await page.locator('meta[name="robots"]').getAttribute('content')==='noindex,nofollow');
     }

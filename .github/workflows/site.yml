@@ -36,6 +36,7 @@ jobs:
     needs: validate
     if: github.event_name != 'pull_request' && ((github.ref == 'refs/heads/main' && vars.STAGING_PAGES_READY == 'true') || startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     environment: ${{ startsWith(github.ref, 'refs/tags/v') && 'production' || 'staging' }}
     concurrency:
       group: pages-${{ startsWith(github.ref, 'refs/tags/v') && 'production' || 'staging' }}
@@ -74,7 +75,7 @@ jobs:
       - name: Publish built site
         shell: bash
         run: |
-          rsync -a --delete --exclude=.git/ dist/ publish/
+          bash tools/publish-tree.sh dist publish
           git -C publish config user.name "github-actions[bot]"
           git -C publish config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git -C publish add -A
@@ -82,5 +83,8 @@ jobs:
             git -C publish commit -m "Publish $SITE_ENV $GITHUB_REF_NAME ($GITHUB_SHA)"
             git -C publish push origin HEAD:gh-pages
           fi
+          echo "Published artifact commit $(git -C publish rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
       - name: Verify deployed version and routes
+        env:
+          PAGES_VERIFY_TIMEOUT_SECONDS: 900
         run: node tools/smoke.mjs "$SITE_URL" "$GITHUB_SHA" "$SITE_ENV"
