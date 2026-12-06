@@ -37,6 +37,10 @@ try{
       assert.ok(await page.locator('meta[name="robots"]').getAttribute('content')==='noindex,nofollow');
     }
     await page.goto(origin+'/');
+    const brand=page.locator('.brand img');assert.ok(await brand.isVisible());assert.ok(await brand.evaluate(img=>img.complete&&img.naturalWidth>0));
+    const heroLogo=page.locator('.hero-brand img');assert.equal(await heroLogo.count(),1);
+    if(viewport.width>800){assert.ok(await heroLogo.isVisible());assert.ok(await heroLogo.evaluate(img=>img.complete&&img.naturalWidth>0));}
+    else{assert.equal(await heroLogo.isVisible(),false);}
     await page.keyboard.press('Tab');
     assert.equal(await page.locator(':focus').getAttribute('href'),'#main','Skip link must be first keyboard target');
     await page.getByRole('link',{name:'Explore our theology'}).click();
