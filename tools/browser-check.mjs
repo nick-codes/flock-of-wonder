@@ -82,6 +82,17 @@ try{
     assert.ok(await page.getByRole('heading',{name:'Preamble',exact:true}).isVisible());
     assert.ok(await page.getByRole('heading',{name:'Reader’s Covenant',exact:true}).isVisible());
     assert.ok(await page.getByText('Forthcoming — read the approved excerpt below; the complete book is not yet available',{exact:true}).isVisible());
+    await page.getByRole('link',{name:'Explore the Cycle of Participation',exact:true}).click();
+    await page.waitForURL('**/theology/cycle-of-participation');
+    assert.ok(await page.getByRole('heading',{name:'The Cycle of Participation',exact:true}).isVisible());
+    assert.equal(await page.locator('.cycle-steps > li').count(),8);
+    assert.ok(await page.getByRole('heading',{name:'Renewed curiosity',exact:true}).isVisible());
+    await page.getByRole('link',{name:'Our theology',exact:false}).click();
+    await page.waitForURL('**/theology');
+    assert.ok(await page.getByRole('link',{name:'Explore the cycle of participation',exact:true}).isVisible());
+    await page.goto(origin+'/');
+    await page.getByRole('link',{name:'Explore the cycle →',exact:true}).click();
+    await page.waitForURL('**/theology/cycle-of-participation');
     const missing=await page.goto(origin+'/unrecognized-path');
     assert.equal(missing.status(),404);
     assert.ok(await page.getByRole('heading',{name:'A different path'}).isVisible());
